@@ -1,0 +1,38 @@
+name: relay2
+on: workflow_dispatch
+permissions:
+  contents: write
+  actions: read
+jobs:
+  relay2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: free space and disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+          df -h /
+      - name: fetch artifact zip
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -sSL -H "Authorization: Bearer $TOKEN" -o sheng.zip https://api.github.com/repos/${{ github.repository }}/actions/artifacts/18396235047/zip
+          ls -lh sheng.zip
+      - name: unpack
+        run: |
+          unzip -o sheng.zip -d ex
+          ls -lh ex
+          df -h /
+      - name: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          TAG=relay2
+          gh release create $TAG -t $TAG -n relay2 || true
+          gh release upload $TAG ex/boot-8gb.img ex/payload.img ex/kernel.macho ex/data.dbr ex/userdata-root.json --clobber
+          cd ex
+          for p in boot-8gb.img payload.img kernel.macho data.dbr userdata-root.json; do sha256sum $p; done
+          split -b 800m -d -a 3 userdata-root.img.zst u2.part.
+          for p in u2.part.*; do gh release upload $TAG $p --clobber; rm -f $p; done
+          gh release view $TAG --json assets -q ".assets[].name"
